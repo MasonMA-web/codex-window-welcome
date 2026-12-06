@@ -30,7 +30,7 @@ def line(draw,pts,width=6,opacity=1):
  if len(pts)>1:
   for p,u in [(pts[0],0),(pts[-1],1)]:
    r=width/2;draw.ellipse((p[0]-r,p[1]-r,p[0]+r,p[1]+r),fill=tuple(int(v*opacity) for v in color(u)))
-p=subprocess.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','1280x720','-r','30','-i','-','-an','-c:v','libx264','-preset','fast','-crf','17','-pix_fmt','yuv420p','-movflags','+faststart','Resources/intro.mp4'],stdin=subprocess.PIPE)
+p=subprocess.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','1280x720','-r','30','-i','-','-i','Resources/soundtrack.m4a','-map','0:v:0','-map','1:a:0','-c:a','copy','-c:v','libx264','-preset','fast','-crf','17','-pix_fmt','yuv420p','-movflags','+faststart','Resources/intro.mp4'],stdin=subprocess.PIPE)
 for n in range(315):
  t=n/30; layer=Image.new('RGB',(W*S,H*S));d=ImageDraw.Draw(layer)
  if t<4.65:
@@ -105,4 +105,7 @@ for n in range(315):
  small=layer.resize((W,H),Image.Resampling.LANCZOS)
  glow=small.filter(ImageFilter.GaussianBlur(7));out=Image.fromarray(np.clip(np.asarray(small).astype(float)+np.asarray(glow)*.16+np.array([5,8,13]),0,255).astype('uint8'))
  p.stdin.write(out.tobytes())
-p.stdin.close();p.wait();print('Rendered',p.returncode)
+p.stdin.close()
+if p.wait() != 0:
+ raise SystemExit('FFmpeg failed to render the welcome video')
+print('Rendered video with synchronized soundtrack')

@@ -9,10 +9,20 @@ if ! /usr/bin/mdfind 'kMDItemCFBundleIdentifier == "com.openai.codex"' | /usr/bi
 fi
 bash "$project_dir/Scripts/build.sh"
 mkdir -p "$HOME/Applications" "$HOME/Library/LaunchAgents"
+staging="$(mktemp -d "${TMPDIR:-/tmp}/mason-install.XXXXXX")"
+trap 'rm -rf "$staging"' EXIT
+ditto -x -k "$project_dir/dist/Mason-Welcome-$(uname -m).zip" "$staging"
+codesign --verify --deep --strict "$staging/Mason Welcome.app"
 launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
-# ditto updates this app bundle only; no change to the official client.
-ditto -x -k "$project_dir/dist/Mason-Welcome-$(uname -m).zip" "$HOME/Applications"
-codesign --verify --deep --strict "$app"
+# Replace the complete bundle so obsolete files cannot break its signature.
+if [[ -e "$app" ]]; then mv "$app" "$staging/previous.app"; fi
+if ! { ditto --norsrc "$staging/Mason Welcome.app" "$app" && codesign --verify --deep --strict "$app"; }; then
+  rm -rf "$app"
+  if [[ -d "$staging/previous.app" ]]; then mv "$staging/previous.app" "$app"; fi
+  if [[ -f "$agent" ]]; then launchctl bootstrap "gui/$(id -u)" "$agent" 2>/dev/null || true; fi
+  printf 'Update failed; the previous app was restored.\n' >&2
+  exit 1
+fi
 /usr/bin/plutil -create xml1 "$agent" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c Clear "$agent"
 /usr/libexec/PlistBuddy -c "Add :Label string $label" "$agent"
