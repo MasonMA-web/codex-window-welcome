@@ -20,3 +20,7 @@ Related implementation researched during development:
 https://github.com/Andrew-max365/gpt-welcome-animation
 Our project uses its own Swift implementation and animation renderer; no source
 files or animation paths were copied from that project.
+
+The synchronized soundtrack is an original procedural synthesis created for this
+project. It uses no external audio recordings or samples and is included under
+the project MIT license.
