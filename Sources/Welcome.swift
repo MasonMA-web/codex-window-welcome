@@ -56,6 +56,8 @@ final class RippleView:NSView {
 }
 final class Welcome:NSObject,NSApplicationDelegate {
  var status:NSStatusItem!
+ var soundMenu:NSMenuItem?
+ var soundEnabled:Bool {UserDefaults.standard.bool(forKey:"soundEnabled")}
  var gate=ColdStartGate()
  var pendingTimers:[pid_t:Timer]=[:]
  var panel:NSPanel?
@@ -68,6 +70,7 @@ final class Welcome:NSObject,NSApplicationDelegate {
  var observers:[NSObjectProtocol]=[]
  var radii:[Double]=[]
  func applicationDidFinishLaunching(_ n:Notification) {
+  UserDefaults.standard.register(defaults:["soundEnabled":true])
   let args=CommandLine.arguments
   if args.contains("--preview") {DistributedNotificationCenter.default().postNotificationName(Notification.Name("local.mason.welcome.preview"),object:nil,userInfo:nil,deliverImmediately:true);NSApp.terminate(nil);return}
   if args.contains("--inspect") {
@@ -85,6 +88,7 @@ final class Welcome:NSObject,NSApplicationDelegate {
   status=NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength);status.button?.title="M"
   let menu=NSMenu();menu.addItem(withTitle:"Mason 启动动画 · 运行中",action:nil,keyEquivalent:"")
   let preview=menu.addItem(withTitle:"在当前 Codex 窗口预览",action:#selector(preview),keyEquivalent:"");preview.target=self
+  let soundItem=menu.addItem(withTitle:"音效（低音量）",action:#selector(toggleSound),keyEquivalent:"");soundItem.target=self;soundItem.state=soundEnabled ? .on : .off;soundMenu=soundItem
   let stop=menu.addItem(withTitle:"关闭当前动画",action:#selector(stopAnimation),keyEquivalent:"");stop.target=self
   menu.addItem(NSMenuItem.separator());let quit=menu.addItem(withTitle:"退出监听",action:#selector(quit),keyEquivalent:"q");quit.target=self;status.menu=menu
   observers.append(DistributedNotificationCenter.default().addObserver(forName:Notification.Name("local.mason.welcome.preview"),object:nil,queue:.main){[weak self] _ in self?.preview()})
@@ -122,7 +126,7 @@ final class Welcome:NSObject,NSApplicationDelegate {
   let p=NSPanel(contentRect:rect,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
   p.isOpaque=false;p.backgroundColor = .clear;p.hasShadow=false;p.ignoresMouseEvents=true;p.hidesOnDeactivate=false;p.level = .floating;p.collectionBehavior=[.canJoinAllSpaces,.fullScreenAuxiliary]
   let root=NSView(frame:NSRect(origin:.zero,size:rect.size));root.wantsLayer=true;root.layer?.backgroundColor=NSColor.clear.cgColor
-  let av=AVPlayer(url:url);av.isMuted=true;let video=AVPlayerLayer(player:av);video.videoGravity = .resizeAspect;video.backgroundColor=NSColor(calibratedRed:5/255,green:8/255,blue:13/255,alpha:1).cgColor;video.frame=root.bounds;root.layer?.addSublayer(video)
+  let av=AVPlayer(url:url);av.isMuted = !soundEnabled;av.volume=0.35;let video=AVPlayerLayer(player:av);video.videoGravity = .resizeAspect;video.backgroundColor=NSColor(calibratedRed:5/255,green:8/255,blue:13/255,alpha:1).cgColor;video.frame=root.bounds;root.layer?.addSublayer(video)
   let rv=RippleView(radii:radii);rv.frame=root.bounds;rv.autoresizingMask=[.width,.height];rv.isHidden=true;root.addSubview(rv)
   p.contentView=root;panel=p;player=av;playerLayer=video;ripple=rv;p.orderFrontRegardless();av.play();startedAt=Date()
   frameTimer=Timer.scheduledTimer(withTimeInterval:1/60,repeats:true){[weak self] _ in self?.tick()}
@@ -134,6 +138,12 @@ final class Welcome:NSObject,NSApplicationDelegate {
   let t=av.currentTime().seconds
   if t>=8.15 {playerLayer?.isHidden=true;ripple?.isHidden=false;ripple?.time=t;ripple?.needsDisplay=true}
   if t>=9.36 || (startedAt != nil && Date().timeIntervalSince(startedAt!)>16) {stopAnimation()}
+ }
+ @objc func toggleSound() {
+  let enabled = !soundEnabled
+  UserDefaults.standard.set(enabled,forKey:"soundEnabled")
+  soundMenu?.state=enabled ? .on : .off
+  player?.isMuted = !enabled
  }
  @objc func preview() {guard let app=NSRunningApplication.runningApplications(withBundleIdentifier:targetID).first,let rect=windowBounds(app.processIdentifier) else{return};app.activate(options:[]);play(app.processIdentifier,rect)}
  @objc func stopAnimation() {frameTimer?.invalidate();frameTimer=nil;player?.pause();panel?.orderOut(nil);panel=nil;player=nil;playerLayer=nil;ripple=nil;activePID=nil;startedAt=nil}
