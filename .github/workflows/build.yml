@@ -1,0 +1,24 @@
+name: Build macOS app
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check scripts and Python syntax
+        run: |
+          bash -n Scripts/build.sh Scripts/install.sh Scripts/uninstall.sh Scripts/preview.sh
+          python3 -m py_compile Scripts/render_intro.py
+      - name: Build, sign and test
+        run: bash Scripts/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mason-Welcome-macOS
+          path: dist/*.zip
