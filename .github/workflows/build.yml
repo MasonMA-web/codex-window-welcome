@@ -15,7 +15,7 @@ jobs:
       - name: Check scripts and Python syntax
         run: |
           bash -n Scripts/build.sh Scripts/install.sh Scripts/uninstall.sh Scripts/preview.sh
-          python3 -m py_compile Scripts/render_intro.py Scripts/render_sound.py
+          python3 -m py_compile Scripts/render_intro.py Scripts/render_sound.py Scripts/make_templates.py
       - name: Build, sign and test
         run: bash Scripts/build.sh
       - uses: actions/upload-artifact@v4
