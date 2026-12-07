@@ -33,5 +33,9 @@ fi
 /usr/libexec/PlistBuddy -c 'Add :LimitLoadToSessionType string Aqua' "$agent"
 /usr/libexec/PlistBuddy -c 'Add :ProcessType string Interactive' "$agent"
 plutil -lint "$agent"
-launchctl bootstrap "gui/$(id -u)" "$agent"
+# launchd can briefly retain the prior registration during an in-place update.
+if ! launchctl bootstrap "gui/$(id -u)" "$agent"; then
+  sleep 1
+  launchctl bootstrap "gui/$(id -u)" "$agent"
+fi
 printf '\nInstalled. Completely quit ChatGPT/Codex with Command-Q, then use its original icon.\nMenu bar M: preview, stop animation, or quit monitoring.\n'
