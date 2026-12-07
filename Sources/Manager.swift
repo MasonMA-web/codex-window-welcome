@@ -111,7 +111,7 @@ private struct AnimationCard: View {
                     GeometryReader { geometry in
                         ZStack {
                             Image(nsImage: image).resizable().scaledToFill()
-                            TextThumbnail(settings: textSettings, style: style)
+                            TextThumbnail(settings: textSettings, style: style).allowsHitTesting(false)
                         }.frame(width: geometry.size.width, height: 150).clipped()
                     }
                     .frame(height: 150)
@@ -144,6 +144,34 @@ private struct AnimationCard: View {
         .buttonStyle(.plain)
         .accessibilityLabel("选择\(style.title)")
         .accessibilityValue(selected ? "已选中" : "未选中")
+    }
+}
+
+private struct FontMenu: NSViewRepresentable {
+    @Binding var selection: WelcomeFont
+    final class Coordinator: NSObject {
+        var selection: Binding<WelcomeFont>
+        init(_ selection: Binding<WelcomeFont>) { self.selection = selection }
+        @objc func changed(_ sender: NSPopUpButton) {
+            guard WelcomeFont.allCases.indices.contains(sender.indexOfSelectedItem) else { return }
+            selection.wrappedValue = WelcomeFont.allCases[sender.indexOfSelectedItem]
+        }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator($selection) }
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let menu = NSPopUpButton(frame: .zero, pullsDown: false)
+        menu.addItems(withTitles: WelcomeFont.allCases.map(\.title))
+        menu.menu?.autoenablesItems = false
+        menu.itemArray.forEach { $0.isEnabled = true }
+        menu.setAccessibilityLabel("字体选择")
+        menu.target = context.coordinator
+        menu.action = #selector(Coordinator.changed(_:))
+        return menu
+    }
+    func updateNSView(_ menu: NSPopUpButton, context: Context) {
+        context.coordinator.selection = $selection
+        menu.selectItem(at: WelcomeFont.allCases.firstIndex(of: selection) ?? 0)
+        menu.isEnabled = true
     }
 }
 
@@ -309,9 +337,8 @@ private struct ManagerView: View {
                     Text("\(WelcomeTextSettings.normalized(session.draftText).count)/48").monospacedDigit()
                 }.font(.system(size: 11)).foregroundStyle(.secondary)
                 HStack {
-                    Picker("字体", selection: $session.draftFont) {
-                        ForEach(WelcomeFont.allCases) { font in Text(font.title).tag(font) }
-                    }.frame(width: 230)
+                    Text("字体").font(.system(size: 13))
+                    FontMenu(selection: $session.draftFont).frame(width: 180, height: 26)
                     Spacer()
                     Button("恢复默认文字") {
                         session.draftText = WelcomeTextSettings.defaultText
@@ -330,6 +357,7 @@ private struct ManagerView: View {
                 TextThumbnail(settings: draftValid ? draftSettings : WelcomeTextSettings(text: "…", font: session.draftFont), style: session.candidate)
                     .id(session.candidate)
             }.frame(height: 180).clipped()
+                .allowsHitTesting(false)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.08)))
             Spacer(minLength: 0)
@@ -394,7 +422,7 @@ private struct ManagerView: View {
                 .foregroundStyle(Color.accentColor)
             Text("小小的开场，自己的风格。")
                 .font(.system(size: 24, weight: .semibold, design: .rounded))
-            Text("Welcome 1.3 · macOS 启动动画管理器").font(.system(size: 13))
+            Text("Welcome 1.3.1 · macOS 启动动画管理器").font(.system(size: 13))
             Text("完全本地运行，不调用 AI，不消耗 Token。\n通过临时窗口覆盖层呈现动画，不修改官方客户端，不读取聊天内容。")
                 .font(.system(size: 13)).foregroundStyle(.secondary).lineSpacing(6)
             Link("查看开源项目 ↗", destination: URL(string: "https://github.com/MasonMA-web/codex-window-welcome")!)
@@ -421,6 +449,30 @@ final class ManagerWindowController: NSWindowController {
         super.init(window: window)
     }
     required init?(coder: NSCoder) { fatalError() }
+    /// Integration check against the actual hosted native control, not just saved settings.
+    func verifyFontMenu() -> Bool {
+        guard let root = window?.contentView else { return false }
+        func find(_ view: NSView) -> NSPopUpButton? {
+            if let popup = view as? NSPopUpButton, popup.accessibilityLabel() == "字体选择" { return popup }
+            for child in view.subviews { if let result = find(child) { return result } }
+            return nil
+        }
+        guard let popup = find(root), let coordinator = popup.target as? FontMenu.Coordinator else {
+            print("FAIL: native font popup not found"); return false
+        }
+        let center = popup.convert(NSPoint(x: popup.bounds.midX, y: popup.bounds.midY), to: root.superview)
+        let hit = root.hitTest(center)
+        let receivesClicks = hit === popup || hit?.isDescendant(of: popup) == true
+        let original = coordinator.selection.wrappedValue
+        let index = WelcomeFont.allCases.firstIndex(of: .serif)!
+        popup.selectItem(at: index)
+        _ = popup.sendAction(popup.action, to: popup.target)
+        let changesSelection = coordinator.selection.wrappedValue == .serif
+        popup.selectItem(at: WelcomeFont.allCases.firstIndex(of: original)!)
+        _ = popup.sendAction(popup.action, to: popup.target)
+        print("Native font popup: enabled=\(popup.isEnabled), receivesClicks=\(receivesClicks), selectionUpdates=\(changesSelection)")
+        return popup.isEnabled && receivesClicks && changesSelection
+    }
     func present() {
         showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)

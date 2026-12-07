@@ -139,6 +139,7 @@ final class Welcome:NSObject,NSApplicationDelegate {
    manager=ManagerWindowController(preferences:displayPreferences,openTextEditor:args.contains("--editor")){_,_ in}
    manager?.present()
    DispatchQueue.main.asyncAfter(deadline:.now()+1.2){[weak self] in
+    if args.contains("--verify-font-menu") { precondition(self?.manager?.verifyFontMenu() == true, "Native font control failed integration check") }
     guard let view=self?.manager?.window?.contentView,
           let bitmap=view.bitmapImageRepForCachingDisplay(in:view.bounds) else{NSApp.terminate(nil);return}
     view.cacheDisplay(in:view.bounds,to:bitmap)
